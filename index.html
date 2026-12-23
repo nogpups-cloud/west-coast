@@ -87,7 +87,7 @@ html,body{height:100%;margin:0;background:var(--ink);color:var(--text);font-fami
  </div></div>
  <div class="touchCluster touchActions">
   <button data-key="Space">HANDBRAKE</button><button data-key="KeyC">LOOK BACK</button>
-  <button data-key="KeyR">RADIO</button><button data-key="Backspace">RESET</button><button type="button" id="footToggle">EXIT / ENTER</button>
+  <button data-key="KeyR">RADIO</button><button data-key="Backspace">RESET</button><button data-key="ShiftLeft">HOLD TO RUN</button><button type="button" id="footToggle">EXIT / ENTER</button>
  </div>
 </div>
 <div id="overlay"><div id="card">
@@ -493,20 +493,46 @@ function updatePlayer(dt){
 }
 
 
-// WEST COAST: third-person on-foot mode
+// WEST COAST: detailed third-person on-foot character
 let footMode=false;
 const foot={x:player.x,z:player.z,h:player.h,vx:0,vz:0,phase:0};
 const footRoot=new THREE.Group();footRoot.visible=false;scene.add(footRoot);
-const fSkin=new THREE.MeshStandardMaterial({color:0xc58f68,roughness:.82});
-const fShirt=new THREE.MeshStandardMaterial({color:0x263e59,roughness:.9});
-const fPants=new THREE.MeshStandardMaterial({color:0x252a32,roughness:.95});
-const fShoe=new THREE.MeshStandardMaterial({color:0x151719,roughness:.95});
-function fPart(g,m,x,y,z){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;footRoot.add(o);return o;}
-fPart(new THREE.CapsuleGeometry(.29,.58,4,8),fShirt,0,1.22,0);
-fPart(new THREE.SphereGeometry(.22,12,10),fSkin,0,1.72,0);
-const fArms=[fPart(new THREE.CapsuleGeometry(.085,.48,3,7),fShirt,-.37,1.25,0),fPart(new THREE.CapsuleGeometry(.085,.48,3,7),fShirt,.37,1.25,0)];
-const fLegs=[fPart(new THREE.CapsuleGeometry(.105,.48,3,7),fPants,-.14,.55,0),fPart(new THREE.CapsuleGeometry(.105,.48,3,7),fPants,.14,.55,0)];
-fPart(new THREE.BoxGeometry(.23,.12,.38),fShoe,-.14,.12,.07);fPart(new THREE.BoxGeometry(.23,.12,.38),fShoe,.14,.12,.07);
+const fMat=(color,roughness=.82,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+const fSkin=fMat(0xb97852),fSkinLight=fMat(0xd69a70),fShirt=fMat(0x263e59),fJacket=fMat(0x344e68),fPants=fMat(0x252a32),fShoe=fMat(0x111820),fHair=fMat(0x211b19),fEye=fMat(0x171719),fWhite=fMat(0xe4ded2);
+function fMesh(parent,g,m,x,y,z){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
+function fCaps(parent,m,x,y,z,r,len){return fMesh(parent,new THREE.CapsuleGeometry(r,len,5,9),m,x,y,z);}
+const fTorso=new THREE.Group();fTorso.position.y=1.22;footRoot.add(fTorso);
+fCaps(fTorso,fJacket,0,0,0,.285,.58);
+fMesh(fTorso,new THREE.BoxGeometry(.48,.12,.32),fShirt,0,-.28,0);
+fMesh(fTorso,new THREE.BoxGeometry(.035,.46,.012),fSkinLight,-.105,.0,.289);
+const fNeck=fCaps(fTorso,fSkin,0,.39,0,.105,.12);
+const fHead=new THREE.Group();fHead.position.set(0,.57,.015);fTorso.add(fHead);
+fMesh(fHead,new THREE.SphereGeometry(.205,18,14),fSkin,0,.02,0);
+fMesh(fHead,new THREE.SphereGeometry(.21,18,10,0,Math.PI*2,0,Math.PI*.48),fHair,0,.085,-.012);
+fMesh(fHead,new THREE.BoxGeometry(.31,.075,.19),fHair,0,.145,.015);
+for(const side of [-1,1]){
+ fMesh(fHead,new THREE.SphereGeometry(.045,10,8),fSkin,side*.205,.015,0);
+ fMesh(fHead,new THREE.SphereGeometry(.027,10,8),fWhite,side*.078,.025,.178);
+ fMesh(fHead,new THREE.SphereGeometry(.012,8,6),fEye,side*.078,.025,.2);
+}
+fMesh(fHead,new THREE.ConeGeometry(.035,.09,8),fSkin,0,-.005,.205).rotation.x=Math.PI/2;
+fMesh(fHead,new THREE.BoxGeometry(.11,.025,.018),fHair,0,-.075,.18);
+const fArms=[];
+for(const side of [-1,1]){
+ const pivot=new THREE.Group();pivot.position.set(side*.34,.28,0);fTorso.add(pivot);
+ fCaps(pivot,fJacket,0,-.22,0,.095,.34);
+ fCaps(pivot,fSkin,0,-.51,.005,.073,.12);
+ fMesh(pivot,new THREE.SphereGeometry(.078,10,8),fSkin,0,-.59,.012);
+ fArms.push(pivot);
+}
+const fLegs=[];
+for(const side of [-1,1]){
+ const pivot=new THREE.Group();pivot.position.set(side*.145,-.31,0);footRoot.add(pivot);
+ fCaps(pivot,fPants,0,-.25,0,.115,.38);
+ fMesh(pivot,new THREE.BoxGeometry(.22,.13,.39),fShoe,0,-.51,.085);
+ fMesh(pivot,new THREE.BoxGeometry(.225,.035,.4),fMat(0x343b42),0,-.575,.085);
+ fLegs.push(pivot);
+}
 function updateFoot(dt){
  const f=foot,fw=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),sd=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
  const mag=Math.hypot(fw,sd),run=!!(keys.ShiftLeft||keys.ShiftRight),speed=run?7.2:3.8,fx=Math.sin(f.h),fz=Math.cos(f.h),rx=Math.cos(f.h),rz=-Math.sin(f.h);
@@ -515,8 +541,13 @@ function updateFoot(dt){
  const nx=f.x+f.vx*dt,nz=f.z+f.vz*dt;
  if(!pointBlocked(nx,nz,.42)){f.x=nx;f.z=nz;}else{if(!pointBlocked(nx,f.z,.42))f.x=nx;if(!pointBlocked(f.x,nz,.42))f.z=nz;f.vx*=.35;f.vz*=.35;}
  if(mag>.08)f.h+=wrap(Math.atan2(f.vx,f.vz)-f.h)*Math.min(1,12*dt);
- f.phase+=dt*(mag>.08?(run?13:8):0);const sw=mag>.08?Math.sin(f.phase)*.48:0;
- fLegs[0].rotation.x=sw;fLegs[1].rotation.x=-sw;fArms[0].rotation.x=-sw*.7;fArms[1].rotation.x=sw*.7;
+ f.phase+=dt*(mag>.08?(run?13:8):2.2);
+ const moving=mag>.08,sw=moving?Math.sin(f.phase)* (run?.62:.43):Math.sin(f.phase)*.025;
+ fLegs[0].rotation.x=sw;fLegs[1].rotation.x=-sw;
+ fArms[0].rotation.x=-sw*.72;fArms[1].rotation.x=sw*.72;
+ fArms[0].rotation.z=.04;fArms[1].rotation.z=-.04;
+ fTorso.position.y=1.22+(moving?Math.abs(Math.sin(f.phase*2))*.025:Math.sin(f.phase)*.008);
+ fTorso.rotation.z=moving?clamp(-sd*.035,-.08,.08):0;
  footRoot.position.set(f.x,groundH(f.x,f.z),f.z);footRoot.rotation.y=f.h;
 }
 function toggleFootMode(){
@@ -525,7 +556,7 @@ function toggleFootMode(){
   if(Math.hypot(player.vx,player.vz)>1.8){toast('Stop the car first');return;}
   foot.x=player.x+Math.sin(player.h)*2.8;foot.z=player.z+Math.cos(player.h)*2.8;foot.h=player.h;foot.vx=foot.vz=0;
   if(pointBlocked(foot.x,foot.z,.5)){toast('No room to exit here');return;}
-  footMode=true;footRoot.visible=true;player.mesh.visible=false;toast('ON FOOT · SHIFT TO RUN');
+  footMode=true;footRoot.visible=true;player.mesh.visible=false;toast('ON FOOT · HOLD RUN TO SPRINT');
  }else{
   if(Math.hypot(foot.x-player.x,foot.z-player.z)>5){toast('Move closer to your car');return;}
   footMode=false;footRoot.visible=false;player.mesh.visible=true;player.x=foot.x-Math.sin(player.h)*2.8;player.z=foot.z-Math.cos(player.h)*2.8;player.vx=player.vz=0;toast('BACK IN VEHICLE');
