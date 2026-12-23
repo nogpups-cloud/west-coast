@@ -94,11 +94,11 @@ html,body{height:100%;margin:0;background:var(--ink);color:var(--text);font-fami
   <h1>WEST <em>COAST</em></h1>
   <p>A large city to explore, busy streets, traffic, pedestrians, day and night. This first rebuild focuses on driving and the city environment.</p>
   <dl id="keys">
-    <dt>W A S D</dt><dd>Drive, steer, brake and reverse</dd>
+    <dt>W A S D</dt><dd>Drive or move on foot, steer, brake and reverse</dd>
     <dt>Space</dt><dd>Handbrake</dd>
     <dt>R</dt><dd>Next radio station</dd>
     <dt>H / C / T</dt><dd>Horn, look back, fast-forward the clock</dd>
-    <dt>Backspace / P</dt><dd>Reset car, pause</dd><dt>Touch</dt><dd>On-screen driving controls on tablets</dd>
+    <dt>Backspace / P</dt><dd>Reset car, pause</dd><dt>E / EXIT</dt><dd>Exit or enter your car when nearby</dd><dt>Shift</dt><dd>Run while on foot</dd><dt>Touch</dt><dd>On-screen controls on tablets</dd>
   </dl>
   <button id="go" type="button">START ENGINE</button>
   <div id="err"></div>
@@ -490,6 +490,46 @@ function updatePlayer(dt){
   p.y+=(groundH(p.x,p.z)-p.y)*Math.min(1,14*dt);
   p.roll+=(clamp(p.av*p.vf*.006,-.09,.09)-p.roll)*Math.min(1,6*dt);
   p.pitch+=(clamp(-a*.004,-.05,.05)-p.pitch)*Math.min(1,6*dt);
+}
+
+
+// WEST COAST: third-person on-foot mode
+let footMode=false;
+const foot={x:player.x,z:player.z,h:player.h,vx:0,vz:0,phase:0};
+const footRoot=new THREE.Group();footRoot.visible=false;scene.add(footRoot);
+const fSkin=new THREE.MeshStandardMaterial({color:0xc58f68,roughness:.82});
+const fShirt=new THREE.MeshStandardMaterial({color:0x263e59,roughness:.9});
+const fPants=new THREE.MeshStandardMaterial({color:0x252a32,roughness:.95});
+const fShoe=new THREE.MeshStandardMaterial({color:0x151719,roughness:.95});
+function fPart(g,m,x,y,z){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;footRoot.add(o);return o;}
+fPart(new THREE.CapsuleGeometry(.29,.58,4,8),fShirt,0,1.22,0);
+fPart(new THREE.SphereGeometry(.22,12,10),fSkin,0,1.72,0);
+const fArms=[fPart(new THREE.CapsuleGeometry(.085,.48,3,7),fShirt,-.37,1.25,0),fPart(new THREE.CapsuleGeometry(.085,.48,3,7),fShirt,.37,1.25,0)];
+const fLegs=[fPart(new THREE.CapsuleGeometry(.105,.48,3,7),fPants,-.14,.55,0),fPart(new THREE.CapsuleGeometry(.105,.48,3,7),fPants,.14,.55,0)];
+fPart(new THREE.BoxGeometry(.23,.12,.38),fShoe,-.14,.12,.07);fPart(new THREE.BoxGeometry(.23,.12,.38),fShoe,.14,.12,.07);
+function updateFoot(dt){
+ const f=foot,fw=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),sd=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+ const mag=Math.hypot(fw,sd),run=!!(keys.ShiftLeft||keys.ShiftRight),speed=run?7.2:3.8,fx=Math.sin(f.h),fz=Math.cos(f.h),rx=Math.cos(f.h),rz=-Math.sin(f.h);
+ const tx=(fx*fw+rx*sd)/(mag||1)*speed*Math.min(1,mag),tz=(fz*fw+rz*sd)/(mag||1)*speed*Math.min(1,mag);
+ f.vx+=(tx-f.vx)*Math.min(1,10*dt);f.vz+=(tz-f.vz)*Math.min(1,10*dt);
+ const nx=f.x+f.vx*dt,nz=f.z+f.vz*dt;
+ if(!pointBlocked(nx,nz,.42)){f.x=nx;f.z=nz;}else{if(!pointBlocked(nx,f.z,.42))f.x=nx;if(!pointBlocked(f.x,nz,.42))f.z=nz;f.vx*=.35;f.vz*=.35;}
+ if(mag>.08)f.h+=wrap(Math.atan2(f.vx,f.vz)-f.h)*Math.min(1,12*dt);
+ f.phase+=dt*(mag>.08?(run?13:8):0);const sw=mag>.08?Math.sin(f.phase)*.48:0;
+ fLegs[0].rotation.x=sw;fLegs[1].rotation.x=-sw;fArms[0].rotation.x=-sw*.7;fArms[1].rotation.x=sw*.7;
+ footRoot.position.set(f.x,groundH(f.x,f.z),f.z);footRoot.rotation.y=f.h;
+}
+function toggleFootMode(){
+ if(game.state!=='play')return;
+ if(!footMode){
+  if(Math.hypot(player.vx,player.vz)>1.8){toast('Stop the car first');return;}
+  foot.x=player.x+Math.sin(player.h)*2.8;foot.z=player.z+Math.cos(player.h)*2.8;foot.h=player.h;foot.vx=foot.vz=0;
+  if(pointBlocked(foot.x,foot.z,.5)){toast('No room to exit here');return;}
+  footMode=true;footRoot.visible=true;player.mesh.visible=false;toast('ON FOOT · SHIFT TO RUN');
+ }else{
+  if(Math.hypot(foot.x-player.x,foot.z-player.z)>5){toast('Move closer to your car');return;}
+  footMode=false;footRoot.visible=false;player.mesh.visible=true;player.x=foot.x-Math.sin(player.h)*2.8;player.z=foot.z-Math.cos(player.h)*2.8;player.vx=player.vz=0;toast('BACK IN VEHICLE');
+ }
 }
 
 // ---------- 7. collisions
@@ -890,14 +930,14 @@ function drawSpeedo(){
 // ---------- 13. camera + day/night
 let camH=player.h,camX=player.x-12,camY=6,camZ=player.z,camInit=false;
 function updateCamera(dt){
-  const p=player,sp=Math.hypot(p.vx,p.vz);let tx,ty,tz,lx=p.x,ly=p.y+1.3,lz=p.z;
+  const p=player,sp=footMode?Math.hypot(foot.vx,foot.vz):Math.hypot(p.vx,p.vz);let tx,ty,tz,lx=footMode?foot.x:p.x,ly=footMode?groundH(foot.x,foot.z)+1.35:p.y+1.3,lz=footMode?foot.z:p.z;
   if(game.state==='intro'){camH+=dt*.12;tx=p.x-Math.sin(camH)*17;tz=p.z-Math.cos(camH)*17;ty=7;}
   else{
-    let target=p.h;if(p.vf<-2&&!keys.KeyC)target=p.h+PI;
+    let target=footMode?foot.h:p.h;if(!footMode&&p.vf<-2&&!keys.KeyC)target=p.h+PI;
     camH+=wrap(target-camH)*Math.min(1,(3.2+sp*.05)*dt);
-    const hh=camH+(keys.KeyC?PI:0),dist=8.2+sp*.07;
-    tx=p.x-Math.sin(hh)*dist;tz=p.z-Math.cos(hh)*dist;ty=p.y+3.3+sp*.012;
-    lx=p.x+Math.sin(hh)*5;lz=p.z+Math.cos(hh)*5;
+    const hh=camH+(!footMode&&keys.KeyC?PI:0),dist=footMode?5.8:8.2+sp*.07,px=footMode?foot.x:p.x,pz=footMode?foot.z:p.z,py=footMode?groundH(foot.x,foot.z):p.y;
+    tx=px-Math.sin(hh)*dist;tz=pz-Math.cos(hh)*dist;ty=py+(footMode?2.5:3.3+sp*.012);
+    lx=px+Math.sin(hh)*(footMode?1.5:5);lz=pz+Math.cos(hh)*(footMode?1.5:5);
   }
   const k=camInit?Math.min(1,9*dt):1;camInit=true;
   camX+=(tx-camX)*k;camY+=(ty-camY)*k;camZ+=(tz-camZ)*k;
@@ -942,13 +982,13 @@ function updateSky(dt){
 // ---------- 14. main loop
 function step(dt){
   simTime+=dt;
-  updatePlayer(dt);
+  if(footMode)updateFoot(dt);else updatePlayer(dt);
   for(const c of ai){if(!c.active)continue;if(c.police&&c.chase)driveChase(c,dt);else driveLane(c,dt);moveAI(c,dt);}
   // player vs world
-  const res=collideWorld(player,true);
-  if(res.hit>2.5){sfxCrash(res.hit/22);game.shake=Math.max(game.shake,Math.min(1.2,res.hit*.05));}
+  const res=footMode?{hit:0}:collideWorld(player,true);
+  if(!footMode&&res.hit>2.5){sfxCrash(res.hit/22);game.shake=Math.max(game.shake,Math.min(1.2,res.hit*.05));}
   // player vs cars, police vs traffic
-  for(const c of ai){if(!c.active)continue;
+  if(!footMode)for(const c of ai){if(!c.active)continue;
     const ovx=c.vx,ovz=c.vz,psp=Math.hypot(player.vx,player.vz),imp=collideCars(player,c);
     if(imp>0){aiImpulse(c,ovx,ovz,imp);
       if(imp>1.5){sfxCrash(imp/20);game.shake=Math.max(game.shake,Math.min(1.2,imp*.06));}
@@ -992,6 +1032,7 @@ window.addEventListener('keydown',e=>{
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Backspace'].indexOf(e.code)>=0)e.preventDefault();
   if(e.repeat){return;}keys[e.code]=true;
   if(game.state==='intro'){if(e.code==='Enter'||e.code==='Space')start();return;}
+  if(e.code==='KeyE')toggleFootMode();
   if(e.code==='KeyR')setStation(radio.idx+1>=STATIONS.length?-1:radio.idx+1);
   if(e.code==='KeyP'){game.paused=!game.paused;bigText(game.paused?'PAUSED':'');elBig.style.color=game.paused?'#f2efe6':'';}
   if(e.code==='KeyM')muted=!muted;
@@ -1005,6 +1046,7 @@ function start(){
   document.getElementById('overlay').classList.add('hide');game.state='play';camH=player.h;setStation(0);canvas.focus();
 }
 document.getElementById('go').addEventListener('click',start);
+document.getElementById('footToggle').addEventListener('click',toggleFootMode);
 hudStars();
 window.__game={pointBlocked:pointBlocked,colliders:colliders,game:game,player:player,ai:ai,cops:cops,peds:peds,keys:keys,step:step,lightState:lightState,setWanted:setWanted,radio:radio,start:start};
 requestAnimationFrame(frame);
