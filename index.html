@@ -527,7 +527,7 @@ for(const side of [-1,1]){
 }
 const fLegs=[];
 for(const side of [-1,1]){
- const pivot=new THREE.Group();pivot.position.set(side*.145,-.31,0);footRoot.add(pivot);
+ const pivot=new THREE.Group();pivot.position.set(side*.145,.72,0);footRoot.add(pivot);
  fCaps(pivot,fPants,0,-.25,0,.115,.38);
  fMesh(pivot,new THREE.BoxGeometry(.22,.13,.39),fShoe,0,-.51,.085);
  fMesh(pivot,new THREE.BoxGeometry(.225,.035,.4),fMat(0x343b42),0,-.575,.085);
